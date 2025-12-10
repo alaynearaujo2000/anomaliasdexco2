@@ -1,0 +1,146 @@
+agora faça o mesmo para:
+# ==============================================================================
+# ANÁLISE ESPACIAL: ANOMALIAS DE XCO2 POR GRAU DE LATITUDE (COM ERRO PADRÃO)
+# ==============================================================================
+
+# --- ETAPA 1: IMPORTAÇÕES E CONFIGURAÇÕES ---
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+import os
+
+# Configurações do arquivo de entrada (o resultado da análise anterior)
+PASTA_ENTRADA = "analise_anomalia"
+ARQUIVO_ENTRADA_CSV = os.path.join(PASTA_ENTRADA, "dados_com_anomalia_xco2.csv")
+
+# Colunas que vamos usar na análise
+coluna_latitude = "latitude"
+coluna_anomalia = "xco2_anomaly"
+
+print("Iniciando a análise de anomalias por latitude...")
+
+# --- ETAPA 2: CARREGAMENTO DOS DADOS ---
+try:
+    df = pd.read_csv(ARQUIVO_ENTRADA_CSV)
+    print(f"Arquivo '{ARQUIVO_ENTRADA_CSV}' carregado com sucesso.")
+except FileNotFoundError:
+    print(f"ERRO: O arquivo de entrada '{ARQUIVO_ENTRADA_CSV}' não foi encontrado.")
+    print("Por favor, execute primeiro o script do 'Modelo de Anomalia de XCO2'.")
+    exit()
+except Exception as e:
+    print(f"ERRO ao carregar o arquivo: {e}")
+    exit()
+
+# --- ETAPA 3: CÁLCULO DAS MÉDIAS E ERRO PADRÃO POR LATITUDE ---
+# Esta etapa foi completamente refeita para calcular o Erro Padrão manualmente.
+
+# 3.1: Agrupar os dados por grau de latitude inteiro
+df['lat_bin'] = df[coluna_latitude].astype(int)
+
+# 3.2: Calcular a média, desvio padrão e contagem (n) para cada grupo
+# A função .agg() é perfeita para calcular múltiplas estatísticas de uma vez.
+df_agregado = df.groupby('lat_bin')[coluna_anomalia].agg(['mean', 'std', 'count']).reset_index()
+
+# 3.3: Calcular o Erro Padrão da Média (SEM)
+# Fórmula: SEM = std / sqrt(count)
+df_agregado['sem'] = df_agregado['std'] / np.sqrt(df_agregado['count'])
+
+print("\nEstatísticas calculadas por faixa de latitude (incluindo Erro Padrão):")
+print(df_agregado)
+
+
+# --- ETAPA 4: VISUALIZAÇÃO COM O ERRO PADRÃO CORRETO ---
+print("\nGerando o gráfico de anomalia média por latitude com Erro Padrão...")
+
+# Define o estilo do gráfico
+sns.set_theme(style="whitegrid")
+fig, ax = plt.subplots(figsize=(12, 8))
+
+# Cria as barras horizontais usando as médias que calculamos
+ax.barh(df_agregado['lat_bin'], df_agregado['mean'],
+        color=sns.color_palette('coolwarm_r', n_colors=len(df_agregado)),
+        # O argumento xerr agora recebe nossa coluna de Erro Padrão ('sem')
+        xerr=df_agregado['sem'],
+        capsize=5, # Adiciona "tampas" às barras de erro
+        zorder=10) # Coloca as barras na frente do grid
+
+# Adiciona uma linha vertical em x=0 para servir como referência
+ax.axvline(0, color='black', linestyle='--', linewidth=1.5, label='Anomalia Zero (Referência)')
+
+# Formata os rótulos do eixo Y para ficarem mais legíveis (ex: 5°S)
+y_ticks = ax.get_yticks()
+ax.set_yticklabels([f'{abs(int(tick))}°S' for tick in y_ticks])
+ax.invert_yaxis() # Inverte o eixo para ter latitudes menores em cima (mais ao norte)
+
+# Configurações do gráfico
+ax.set_title('Anomalia Média de XCO₂ por Grau de Latitude (com Erro Padrão da Média)', fontsize=18)
+ax.set_xlabel('Anomalia Média de XCO₂ (ppm)', fontsize=14)
+ax.set_ylabel('Faixa de Latitude', fontsize=14)
+ax.legend()
+ax.grid(axis='x', linestyle=':', alpha=0.7) # Deixa o grid vertical mais sutil
+ax.grid(axis='y', linestyle='', alpha=0)    # Remove o grid horizontal
+
+plt.tight_layout()
+plt.show()
+
+
+# --- ETAPA 5: SUMÁRIO E INTERPRETAÇÃO (ATUALIZADO) ---
+# O texto foi atualizado para refletir o uso do Erro Padrão.
+texto_interpretacao = f"""
+==============================================================================
+SUMÁRIO DA ANÁLISE DE ANOMALIAS POR LATITUDE
+==============================================================================
+
+Este relatório detalha a análise da distribuição espacial (latitudinal) das
+anomalias de XCO₂, permitindo identificar padrões geográficos de fontes e
+sumidouros de carbono na área de estudo.
+
+------------------------------------------------------------------------------
+1. Metodologia
+------------------------------------------------------------------------------
+As observações foram agrupadas em faixas de latitude de 1 grau inteiro. Para
+cada faixa, a **média** da anomalia de XCO₂ foi calculada. Para avaliar a
+precisão de cada média, o **Erro Padrão da Média (EPM)** foi calculado
+usando a fórmula: EPM = desvio padrão / raiz quadrada(n), onde 'n' é o
+número de observações na faixa.
+
+Os resultados foram visualizados em um gráfico de barras horizontais, onde o
+comprimento da barra representa a anomalia média e as linhas de erro indicam
+a incerteza associada a essa média (±1 EPM).
+
+------------------------------------------------------------------------------
+2. Resultados e Discussão (Análise da Figura)
+------------------------------------------------------------------------------
+A **Figura X** (gráfico gerado acima) exibe a distribuição latitudinal da
+anomalia média de XCO₂ na região de estudo. A linha tracejada vertical em zero
+serve como linha de base para diferenciar fontes (valores positivos) de
+sumidouros (valores negativos).
+
+**Interpretação Sugerida (adapte conforme seu resultado):**
+
+* **Padrão Espacial:** A análise pode revelar um gradiente latitudinal.
+  Por exemplo, pode-se observar que as anomalias médias são
+  predominantemente **positivas** (indicando fontes líquidas de carbono) nas
+  latitudes mais ao **[norte/sul]** da área de estudo, em torno de
+  **[olhe o seu gráfico e preencha, ex: 5°S]**.
+
+* **Conexão com o Terreno:** Esta variação espacial pode estar associada a
+  diferentes tipos de cobertura do solo. Áreas com anomalias
+  consistentemente positivas (barras vermelhas) podem corresponder a regiões
+  com maior atividade agrícola ou urbana. Áreas com anomalias negativas
+  (barras azuis) podem estar associadas a florestas mais preservadas.
+
+* **Interpretação do Erro Padrão (Barras de Erro):** As barras de erro
+  indicam a **precisão da nossa estimativa da média**. Barras de erro **curtas**
+  (ex: em **[encontre uma faixa com erro curto]**) significam que temos alta
+  confiança de que a média calculada é próxima da média real para aquela
+  latitude. Barras de erro **longas** (ex: em **[encontre uma faixa com
+  erro longo]**), geralmente ocorrem onde há menos dados (baixo 'n') ou
+  muita variabilidade, e indicam que nossa estimativa da média é menos precisa.
+
+==============================================================================
+"""
+
+print(texto_interpretacao)
+print("\nAnálise de anomalia por latitude concluída.")
